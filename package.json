@@ -1,0 +1,13 @@
+{
+  "name": "nexus-ai-always-on-hosting",
+  "private": true,
+  "version": "2.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "login": "wrangler login"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

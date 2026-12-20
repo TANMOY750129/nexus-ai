@@ -1,0 +1,37 @@
+NEXUS AI — স্থায়ী Public Hosting (Cloudflare Worker + Workers AI)
+
+এই ZIP-এ দুটো অংশ একসঙ্গে আছে: public/index.html (আগের UI ও Voice Chat) এবং src/index.js (server-side AI backend)। একই Cloudflare Worker project deploy করলে Website ও /api একই domain ব্যবহার করবে।
+
+১) Deploy
+- ZIP Extract করো।
+- এই folder-এ Command Prompt/PowerShell খোলো।
+- `npm install`
+- `npx wrangler login`
+- `wrangler.jsonc` ফাইলে Ollama URL ও model দেখে নাও। Default: `https://ollama.com`, model `gemma4:31b`। নিজের VPS Ollama হলে এখানে HTTPS URL ও installed model name বসাও। API key এই ফাইলে লিখবে না।
+- `npx wrangler deploy`
+- Wrangler যে workers.dev URL দেখাবে, সেটি খুলবে।
+
+২) API key একবার server-এ সেট করো
+একই folder-এ Ollama Cloud ব্যবহার করলে এই command চালাও। Wrangler secret value input নেবে:
+
+`npx wrangler secret put OLLAMA_API_KEY`
+
+Gemini fallback ঐচ্ছিক। ব্যবহার করলে আগে wrangler.jsonc-এ GEMINI_PROJECT_ID-তে Google Cloud project ID বসিয়ে তারপর `npx wrangler secret put GEMINI_API_KEY` চালাও। Google Cloud Gemini Platform-এর project-bound API key ও প্রয়োজনীয় IAM role লাগবে। Secret key কখনো index.html, wrangler.jsonc vars, বা public Git repository-তে লিখবে না।
+
+এরপর শুধু code update করলে `npx wrangler deploy` চালাবে। এই bundle-এর deploy command secret delete করে না। `wrangler secret delete` চালাবে না। একই নামের plaintext `vars` দিয়ে Secret overwrite করবে না। Cloudflare-এর নথি অনুযায়ী secret value encrypted থাকে এবং secret delete না করলে রাখা থাকে; secrets-file deploy-এ বাদ থাকা secrets-ও previous version থেকে preserve হয়।
+
+৩) Ollama
+- Ollama Cloud: default URL/model রেখে OLLAMA_API_KEY set করো।
+- নিজের Ollama: সবসময় চালু থাকা VPS/server-এ Ollama host করো; `wrangler.jsonc`-এ `OLLAMA_BASE_URL` ও `OLLAMA_MODEL` বদলে redeploy করো। Authentication থাকলে একই `OLLAMA_API_KEY` Bearer token ব্যবহার করো।
+- `127.0.0.1` বা `localhost` public site-এর জন্য নয়। এটি প্রতিটি visitor-এর নিজস্ব computer-কে বোঝায়; তোমার laptop-এর Ollama অন্য কারও browser থেকে অ্যাক্সেস করা যাবে না।
+
+৪) Status
+Deploy হওয়ার পর website-এর `/api/health` খুলে Ollama / Workers AI / Gemini configured status দেখো। Secret value কখনো প্রকাশ করবে না।
+
+৫) Availability
+কোনো provider ১০০% uptime নিশ্চয়তা দেয় না। Ollama ব্যর্থ হলে Workers AI, সেটিও ব্যর্থ হলে Gemini fallback চেষ্টা হয়। সব provider down/quota শেষ হলে error দেখাবে। Public ব্যবহারকারীরা তোমার provider account ব্যবহার করবে এবং usage cost তৈরি হতে পারে—Cloudflare rate limit এবং provider spend limit configure করো।
+
+৬) Voice Chat
+আগের two-way Voice Chat রাখা হয়েছে। HTTPS URL, microphone permission, এবং Chrome/Edge-এর মতো SpeechRecognition + speechSynthesis সাপোর্ট করা browser প্রয়োজন।
+
+Note: Hosted text chat image-attachment understanding এখনো চালু নয়; Image Studio আলাদা Workers AI image endpoint ব্যবহার করে।

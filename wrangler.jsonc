@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-ai-always-on",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-21",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "OLLAMA_BASE_URL": "https://ollama.com",
+    "OLLAMA_MODEL": "gemma4:31b",
+    "OLLAMA_API_FORMAT": "native",
+    "GEMINI_API_BASE": "https://aiplatform.googleapis.com/v1",
+    "GEMINI_PROJECT_ID": "",
+    "GEMINI_LOCATION": "global",
+    "GEMINI_MODEL": "gemini-4-hydrogen"
+  }
+}
