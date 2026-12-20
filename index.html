@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NEXUS AI — Premium AI Assistant</title>
+<title>NEXUS AI — Always-On Hosted Voice Assistant</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -610,6 +610,10 @@ html[data-theme="light"] .mo-badge.gemini{color:#b45309}
 .plan-badge .dot.gemini{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
 .plan-badge .dot.off{background:#f87171;box-shadow:0 0 8px #f87171}
 .tool-btn.listening{background:linear-gradient(135deg,#dc2626,#ef4444);color:#fff;border-color:transparent;animation:pulseDot 1.1s infinite}
+.voice-chat-btn{border-color:rgba(129,140,248,.35);color:#c4b5fd;background:rgba(99,102,241,.12);white-space:nowrap}
+.voice-chat-btn svg{width:15px;height:15px;flex:none}
+.voice-chat-btn.active{background:linear-gradient(135deg,#dc2626,#9333ea);border-color:transparent;color:#fff;animation:pulseDot 1.35s infinite}
+.voice-chat-btn.active svg{color:#fff}
 </style>
 </head>
 <body>
@@ -720,6 +724,10 @@ html[data-theme="light"] .mo-badge.gemini{color:#b45309}
             <span>Create image</span>
           </button>
           <div style="flex:1"></div>
+          <button class="tool-btn voice-chat-btn" id="btnVoiceChat" title="Start voice conversation" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a9 9 0 100 18 9 9 0 000-18z"/><path d="M8 10v4M11 7v10M14 9v6M17 11v2" stroke-linecap="round"/></svg>
+            <span>Voice chat</span>
+          </button>
           <button class="tool-btn icon-only" id="btnVoice" title="Voice input">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
           </button>
@@ -752,6 +760,10 @@ html[data-theme="light"] .mo-badge.gemini{color:#b45309}
               <span>Create image</span>
             </button>
             <div style="flex:1"></div>
+            <button class="tool-btn voice-chat-btn" id="btnDockVoiceChat" title="Start voice conversation" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3a9 9 0 100 18 9 9 0 000-18z"/><path d="M8 10v4M11 7v10M14 9v6M17 11v2" stroke-linecap="round"/></svg>
+              <span>Voice chat</span>
+            </button>
             <button class="tool-btn icon-only" id="btnDockVoice" title="Voice input">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
             </button>
@@ -934,10 +946,12 @@ html[data-theme="light"] .mo-badge.gemini{color:#b45309}
     <label class="settings-field">
       <span id="geminiModelLabel">Default Gemini Model</span>
       <select id="geminiModelSelect">
-        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fastest · Free tier)</option>
-        <option value="gemini-3.8-flash">gemini-3.8-flash (Smartest · Coding/Pro)</option>
-        <option value="gemini-3.6-flash">gemini-3.6-flash (Balanced)</option>
-        <option value="gemini-3.5-flash">gemini-3.5-flash (Balanced fallback)</option>
+        <option value="gemini-4-hydrogen">gemini-4-hydrogen (Fast general-purpose)</option>
+        <option value="gemini-helium">gemini-helium (High capability)</option>
+        <option value="gemini-4-neon">gemini-4-neon (Reasoning)</option>
+        <option value="gemini-4-carbon">gemini-4-carbon (Advanced)</option>
+        <option value="gemini-4-argon">gemini-4-argon (Advanced reasoning)</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash (Balanced)</option>
       </select>
     </label>
 
@@ -972,75 +986,78 @@ html[data-theme="light"] .mo-badge.gemini{color:#b45309}
      Local NEXUS (if /api/health) -> Cloudflare /api/image -> Gemini Image -> Pollinations Classic
 ========================================================= */
 
-const CONFIG_VERSION = "v2.1-public";
-const RETIRED_WORKER_URLS = [
-  "https://wild-silence-9ae1nexus-ai-image.tanmoymanna750.workers.dev"
-];
-
+const CONFIG_VERSION = "v4.0-server-managed";
+const DEFAULT_PUBLIC_API_URL = (location.protocol === "http:" || location.protocol === "https:") ? location.origin : "";
+const IS_LOCAL_PREVIEW = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname || "");
+const IS_HOSTED_PUBLIC_APP = Boolean(DEFAULT_PUBLIC_API_URL) && !IS_LOCAL_PREVIEW;
 const DEFAULT_CONFIG = Object.freeze({
-  routingMode: "auto", // "auto" | "ollama" | "cloud" | "gemini"
-  ollamaUrl: "http://127.0.0.1:3000",
+  routingMode: IS_HOSTED_PUBLIC_APP ? "cloud" : "auto",
+  ollamaUrl: "http://127.0.0.1:11434", // Used only for a developer's local preview; public visitors use server-side Ollama.
   ollamaModel: "",
-  workerUrl: "https://nexus-ai-cloud.tanmoymanna750.workers.dev",
-  geminiApiKey: "", // Keep empty on public sites! Store key inside Cloudflare Worker Secret GOOGLE_API_KEY
-  geminiModel: "gemini-3.5-flash-lite",
+  workerUrl: DEFAULT_PUBLIC_API_URL,
+  geminiApiKey: "", // Production keys belong in Cloudflare Worker Secrets, never in the public HTML.
+  geminiModel: "gemini-4-hydrogen",
   enablePollinationsFallback: true
 });
 
 const GEMINI_MODEL_CATALOG = [
-  {id:"gemini-3.5-flash-lite", label:"Gemini 3.5 Flash-Lite", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-3.5-flash-lite", description:"Fastest, lowest-cost model for everyday chat, Bangla, translation & summaries.", capabilities:["chat","code","vision","multilingual","search"], free:true},
-  {id:"gemini-3.8-flash", label:"Gemini 3.8 Flash", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-3.8-flash", description:"Strongest reasoning, coding, complex prompts & single-file website building.", capabilities:["chat","code","reasoning","vision","multilingual","search"], free:true},
-  {id:"gemini-3.6-flash", label:"Gemini 3.6 Flash", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-3.6-flash", description:"Balanced speed and intelligence for general tasks and scripts.", capabilities:["chat","code","vision","multilingual","search"], free:true},
-  {id:"gemini-3.5-flash", label:"Gemini 3.5 Flash", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-3.5-flash", description:"Reliable balanced fallback model.", capabilities:["chat","code","vision","multilingual"], free:true}
+  {id:"gemini-4-hydrogen", label:"Gemini 4 Hydrogen", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-4-hydrogen", description:"Fast general-purpose hosted Gemini model.", capabilities:["chat","code","reasoning","vision","multilingual"], free:false},
+  {id:"gemini-helium", label:"Gemini Helium", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-helium", description:"High-capability hosted Gemini model.", capabilities:["chat","code","reasoning","vision","multilingual"], free:false},
+  {id:"gemini-4-neon", label:"Gemini 4 Neon", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-4-neon", description:"Advanced reasoning model; account access may vary.", capabilities:["chat","code","reasoning","vision","multilingual"], free:false},
+  {id:"gemini-4-carbon", label:"Gemini 4 Carbon", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-4-carbon", description:"Advanced hosted Gemini model.", capabilities:["chat","code","reasoning","vision","multilingual"], free:false},
+  {id:"gemini-4-argon", label:"Gemini 4 Argon", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-4-argon", description:"Advanced reasoning model.", capabilities:["chat","code","reasoning","vision","multilingual"], free:false},
+  {id:"gemini-3.8-flash", label:"Gemini 3.8 Flash", provider:"gemini", providerLabel:"Google Gemini", upstream:"gemini-3.8-flash", description:"General-purpose model with published lifecycle.", capabilities:["chat","code","vision","multilingual"], free:false}
 ];
 
 const WORKER_FALLBACK_MODELS = [
-  {id:"nexus-flash", label:"Nexus Flash", provider:"worker", providerLabel:"Cloudflare Worker", upstream:"workers-ai", description:"Fast cloud chat routed via Cloudflare Worker.", capabilities:["chat","code","multilingual"], free:true},
-  {id:"nexus-pro", label:"Nexus Pro", provider:"worker", providerLabel:"Cloudflare Worker", upstream:"workers-ai", description:"General-purpose cloud chat with automatic fallback.", capabilities:["chat","code","reasoning","multilingual"], free:true},
-  {id:"nexus-coder", label:"Nexus Coder", provider:"worker", providerLabel:"Cloudflare Worker", upstream:"workers-ai", description:"Programming & website building via Cloudflare Worker.", capabilities:["chat","code"], free:true}
+  {id:"nexus-flash", label:"Nexus Flash", provider:"worker", providerLabel:"Cloudflare Workers AI", upstream:"@cf/google/gemma-4-26b-a4b-it", description:"Default hosted model with automatic model/provider fallback.", capabilities:["chat","code","multilingual"], free:true},
+  {id:"nexus-pro", label:"Nexus Pro", provider:"worker", providerLabel:"Cloudflare Workers AI", upstream:"@cf/deepseek-ai/deepseek-v4.1-flash-1017", description:"Higher-capability reasoning model with automatic fallback.", capabilities:["chat","code","reasoning","multilingual"], free:true},
+  {id:"nexus-coder", label:"Nexus Coder", provider:"worker", providerLabel:"Cloudflare Workers AI", upstream:"@cf/qwen/qwen3.8-27b", description:"Code-focused model with automatic fallback.", capabilities:["chat","code","reasoning","multilingual"], free:true}
 ];
 
 window.NEXUS_VIEW_TITLES = Object.freeze({home:"NEXUS AI", chat:"NEXUS AI", dashboard:"Dashboard", images:"Image Studio", builder:"Code Builder"});
 const AI_AVATAR_SRC = "data:image/png;base64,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";
 
-/* Migrate old retired worker URL automatically on first v2 load */
+/* Upgrade old saved settings without overwriting a user-supplied custom API URL. */
 (function migrateConfig(){
   const savedVer = localStorage.getItem("nx_config_ver");
-  const savedWorker = (localStorage.getItem("nx_worker_url") || "").replace(/\/+$/, "");
-  if (!savedVer || RETIRED_WORKER_URLS.includes(savedWorker)) {
-    localStorage.setItem("nx_worker_url", DEFAULT_CONFIG.workerUrl);
+  if (IS_HOSTED_PUBLIC_APP) {
+    // The app and backend are deployed together; old workers.dev URLs are ignored.
+    localStorage.setItem("nx_worker_url", location.origin);
+    localStorage.setItem("nx_routing_mode", "cloud");
+  } else if (!localStorage.getItem("nx_worker_url")) {
+    localStorage.setItem("nx_worker_url", DEFAULT_CONFIG.workerUrl || "");
   }
-  if (!localStorage.getItem("nx_ollama_url")) {
-    localStorage.setItem("nx_ollama_url", DEFAULT_CONFIG.ollamaUrl);
+  if (savedVer !== CONFIG_VERSION) {
+    // Clear stale model selection, but do not erase saved credentials or endpoint values.
+    localStorage.setItem("nx_model_auto", "1");
+    localStorage.setItem("nx_model", "auto");
+    if (!IS_HOSTED_PUBLIC_APP && localStorage.getItem("nx_routing_mode") === "gemini" && !localStorage.getItem("nx_gemini_key")) {
+      localStorage.setItem("nx_routing_mode", DEFAULT_CONFIG.routingMode);
+    }
   }
-  if (localStorage.getItem("nx_gemini_key") === null) {
-    localStorage.setItem("nx_gemini_key", "");
-  }
+  if (!localStorage.getItem("nx_ollama_url")) localStorage.setItem("nx_ollama_url", DEFAULT_CONFIG.ollamaUrl);
+  if (localStorage.getItem("nx_gemini_key") === null) localStorage.setItem("nx_gemini_key", "");
   const savedGemModel = localStorage.getItem("nx_gemini_model");
-  if (!savedGemModel || savedGemModel === "gemini-2.5-flash-lite") {
-    localStorage.setItem("nx_gemini_model", DEFAULT_CONFIG.geminiModel);
-  }
-  if (!localStorage.getItem("nx_routing_mode")) {
-    localStorage.setItem("nx_routing_mode", DEFAULT_CONFIG.routingMode);
-  }
-  if (localStorage.getItem("nx_poll_fallback") === null) {
-    localStorage.setItem("nx_poll_fallback", "1");
-  }
+  const knownGemini = GEMINI_MODEL_CATALOG.map(m => m.id);
+  if (!savedGemModel || !knownGemini.includes(savedGemModel)) localStorage.setItem("nx_gemini_model", DEFAULT_CONFIG.geminiModel);
+  if (!localStorage.getItem("nx_routing_mode")) localStorage.setItem("nx_routing_mode", DEFAULT_CONFIG.routingMode);
+  if (localStorage.getItem("nx_poll_fallback") === null) localStorage.setItem("nx_poll_fallback", "1");
   localStorage.setItem("nx_config_ver", CONFIG_VERSION);
 })();
 
 function getConfig(){
   return {
-    routingMode: localStorage.getItem("nx_routing_mode") || DEFAULT_CONFIG.routingMode,
+    routingMode: IS_HOSTED_PUBLIC_APP ? "cloud" : (localStorage.getItem("nx_routing_mode") || DEFAULT_CONFIG.routingMode),
     ollamaUrl: (localStorage.getItem("nx_ollama_url") || DEFAULT_CONFIG.ollamaUrl).trim().replace(/\/+$/, ""),
     ollamaModel: (localStorage.getItem("nx_ollama_model") || "").trim(),
-    workerUrl: (localStorage.getItem("nx_worker_url") ?? DEFAULT_CONFIG.workerUrl).trim().replace(/\/+$/, ""),
-    geminiApiKey: (localStorage.getItem("nx_gemini_key") ?? DEFAULT_CONFIG.geminiApiKey).trim(),
+    workerUrl: (DEFAULT_PUBLIC_API_URL || localStorage.getItem("nx_worker_url") || DEFAULT_CONFIG.workerUrl || "").trim().replace(/\/+$/, ""),
+    geminiApiKey: IS_HOSTED_PUBLIC_APP ? "" : (localStorage.getItem("nx_gemini_key") ?? DEFAULT_CONFIG.geminiApiKey).trim(),
     geminiModel: (localStorage.getItem("nx_gemini_model") || DEFAULT_CONFIG.geminiModel).trim(),
     enablePollinationsFallback: localStorage.getItem("nx_poll_fallback") !== "0"
   };
 }
-function apiBase(){ return getConfig().workerUrl; }
+function apiBase(){ return DEFAULT_PUBLIC_API_URL || getConfig().workerUrl; }
 
 const PILLS = {
   bn: [
@@ -1087,7 +1104,7 @@ const STR = {
     bldEmpty:"উপরে একটি ওয়েবসাইট বর্ণনা করুন — কোড ও নিরাপদ প্রিভিউ এখানে দেখা যাবে।",
     website:"ওয়েবসাইট", codeOnly:"শুধু কোড", pvTitle:"ওয়েবসাইট প্রিভিউ", pvView:"প্রিভিউ", pvDl:"ডাউনলোড .html", pvClose:"বন্ধ",
     renameTitle:"চ্যাটের নাম পরিবর্তন", cancel:"বাতিল", save:"সেভ", newChat:"নতুন চ্যাট",
-    checking:"যাচাই হচ্ছে…", onlineLaptop:"ল্যাপটপ অন · Ollama সক্রিয়", onlineCloud:"ল্যাপটপ অফ · ক্লাউড সক্রিয়",
+    checking:"যাচাই হচ্ছে…", onlineLaptop:"লোকাল Ollama সক্রিয়", onlineCloud:"Hosted AI সক্রিয়",
     onlineGemini:"Gemini ডাইরেক্ট সক্রিয়", offline:"সব সার্ভার অফলাইন",
     autoHybrid:"অটো হাইব্রিড", laptopOnNote:"Ollama প্রাইমারি", laptopOffNote:"Cloudflare + Gemini",
     autoRouter:"অটো (স্মার্ট হাইব্রিড রাউটার)", autoHint:"ল্যাপটপ অন থাকলে Ollama চলবে; ল্যাপটপ অফ থাকলে Cloudflare Worker এবং প্রয়োজনে Google Gemini API চলবে।",
@@ -1097,14 +1114,14 @@ const STR = {
     routingModeLabel:"রাউটিং মোড",
     ollamaUrlLabel:"Ollama / লোকাল সার্ভার URL (ল্যাপটপ অন)",
     ollamaModelLabel:"পছন্দের Ollama মডেল (ঐচ্ছিক)",
-    workerUrlLabel:"Cloudflare Worker URL (ল্যাপটপ অফ)",
-    geminiKeyLabel:"Google Gemini API Key (ফলাব্যাক / ডাইরেক্ট)",
+    workerUrlLabel:"Hosted API URL (এই ওয়েবসাইটের URL)",
+    geminiKeyLabel:"Gemini API Key (Cloudflare Secret-এ সুরক্ষিতভাবে রাখুন)",
     geminiModelLabel:"ডিফল্ট Gemini মডেল",
     pollFallbackLabel:"Cloudflare ও Gemini ছবি ব্যর্থ হলে ফ্রি Pollinations ব্যবহার করো",
     saveBtn:"সংরক্ষণ", testBtn:"সব সংযোগ পরীক্ষা", resetBtn:"ডিফল্ট",
-    workerNote:"অটো হাইব্রিড মোডে: ল্যাপটপ অন থাকলে প্রথমে Ollama (127.0.0.1:3000), আর ল্যাপটপ অফ থাকলে Cloudflare Worker → Google Gemini API স্বয়ংক্রিয়ভাবে চলবে।",
-    securityNote:"🔒 পাবলিক-সেফ মোড: এই HTML ফাইলে কোনো ব্যক্তিগত API key হার্ডকোড করা নেই—তাই এটি যেকোনো ওয়েবসাইটে (Cloudflare Pages / Netlify / GitHub Pages) নিরাপদে আপলোড করা যাবে। আপনার Gemini API key-টি Cloudflare Worker Secret (GOOGLE_API_KEY) হিসেবে রাখুন।",
-    ollamaCorsHint:"নেটিভ Ollama (/api/tags), OpenAI-কম্প্যাটিবল লোকাল সার্ভার (/v1/models), বা লোকাল NEXUS ব্যাকএন্ড (/api/health) সাপোর্ট করে। file:// থেকে চালালে Ollama-তে OLLAMA_ORIGINS=* সেট রাখুন।",
+    workerNote:"Public hosting-এ একই ডোমেইনের API ব্যবহার হবে। Server অটোমেটিক Ollama → Workers AI → Gemini fallback করবে। API key HTML বা browser-এ নয়, Cloudflare Worker Secret-এ রাখুন।",
+    securityNote:"🔒 API key browser/localStorage-এ রাখা হয় না। GEMINI_API_KEY ও OLLAMA_API_KEY Cloudflare Worker Secret হিসেবে একবার সেট করুন। সাধারণ code redeploy করলে secret values রেখে দিন; delete করবেন না।",
+    ollamaCorsHint:"Public hosting-এ লোকাল 127.0.0.1 ব্যবহার করবেন না। wrangler.jsonc-এ OLLAMA_BASE_URL ও OLLAMA_MODEL দিন এবং OLLAMA_API_KEY Secret সেট করুন।",
     connectionError:"সংযোগ ব্যর্থ: ", connectionSuccess:"সংযোগ সফল"
   },
   en: {
@@ -1124,24 +1141,24 @@ const STR = {
     bldEmpty:"Describe a website above, then generate — the code and a sandboxed live preview will appear here.",
     website:"Website", codeOnly:"Code only", pvTitle:"Website Preview", pvView:"Preview", pvDl:"Download .html", pvClose:"Close",
     renameTitle:"Rename chat", cancel:"Cancel", save:"Save", newChat:"New chat",
-    checking:"Checking…", onlineLaptop:"Laptop ON · Ollama active", onlineCloud:"Laptop OFF · Cloud active",
+    checking:"Checking…", onlineLaptop:"Local Ollama active", onlineCloud:"Hosted AI active",
     onlineGemini:"Gemini Direct active", offline:"All backends offline",
     autoHybrid:"Auto Hybrid", laptopOnNote:"Ollama primary", laptopOffNote:"Cloudflare + Gemini",
-    autoRouter:"Auto (Smart Hybrid Router)", autoHint:"Laptop ON routes to Ollama first; Laptop OFF falls back to Cloudflare Worker → Google Gemini API.",
+    autoRouter:"Auto (Smart Hybrid Router)", autoHint:"Laptop ON routes to Ollama first; The hosted public API is used first; Gemini Direct is optional.",
     stages:{input:"Understanding request",language:"Detecting language",intent:"Recognizing intent",tools:"Running tools",context:"Building context",routing:"Routing (Ollama / Cloud / Gemini)",inference:"Generating response",validation:"Validating response",final:"Preparing final answer"},
     intentLabel:"Task:", searchVia:"Search:",
     settingsTitle:"⚙ Hybrid Server Settings",
     routingModeLabel:"Routing Mode",
     ollamaUrlLabel:"Ollama / Local Server URL (Laptop ON)",
     ollamaModelLabel:"Preferred Ollama Model (optional)",
-    workerUrlLabel:"Cloudflare Worker URL (Laptop OFF)",
-    geminiKeyLabel:"Google Gemini API Key (Fallback / Direct)",
+    workerUrlLabel:"Hosted API URL (same as this website)",
+    geminiKeyLabel:"Gemini API Key (store securely as a Cloudflare Secret)",
     geminiModelLabel:"Default Gemini Model",
     pollFallbackLabel:"Enable free Pollinations image fallback if Cloudflare & Gemini fail",
     saveBtn:"Save", testBtn:"Test All", resetBtn:"Reset Defaults",
-    workerNote:"In Auto Hybrid mode: Laptop ON uses Ollama (127.0.0.1:3000) first; Laptop OFF automatically switches to Cloudflare Worker → Google Gemini API.",
-    securityNote:"🔒 Public-safe mode: No private API key is embedded in this HTML file—it is safe to deploy to Cloudflare Pages, Netlify, GitHub Pages, or any website. Keep your Gemini API key securely in Cloudflare Worker Secret (GOOGLE_API_KEY).",
-    ollamaCorsHint:"Supports native Ollama (/api/tags), OpenAI-compatible local servers (/v1/models), or a local NEXUS backend (/api/health). When opened from file://, set OLLAMA_ORIGINS=* in Ollama.",
+    workerNote:"Public hosting uses this website’s own /api backend. The server automatically routes Ollama → Workers AI → Gemini. Store API keys as Cloudflare Worker Secrets, never in HTML or the browser.",
+    securityNote:"🔒 API keys are not stored in browser/localStorage. Set GEMINI_API_KEY and OLLAMA_API_KEY once as Cloudflare Worker Secrets. Keep those secrets; ordinary code redeploys should not delete them.",
+    ollamaCorsHint:"For public hosting, use the hosted Ollama Cloud endpoint or an always-on public HTTPS Ollama server. Do not use 127.0.0.1/localhost for visitors.",
     connectionError:"Connection failed: ", connectionSuccess:"Connection successful"
   }
 };
@@ -1164,6 +1181,15 @@ let imageMode = false;
 let attachments = [];
 let isBusy = false;
 let abortController = null;
+
+/* Live voice conversation state (browser speech recognition + speech synthesis). */
+let voiceAssistantActive = false;
+let voiceAssistantRecognition = null;
+let voiceAssistantPhase = "idle"; // idle | listening | thinking | speaking
+let voiceAssistantAwaitingResponse = false;
+let voiceAssistantSpeaking = false;
+let voiceAssistantPendingReply = "";
+let voiceAssistantRestartTimer = null;
 
 /* Live backend health states */
 let ollamaOnline = false;
@@ -1374,11 +1400,16 @@ async function probeGemini(timeoutMs = 8000){
   // 1) Free metadata list on Gemini Developer API (does not consume generation quota)
   try {
     const r = await fetchWithTimeout(
-      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=5",
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.geminiModel)}`,
       { method:"GET", headers:{"x-goog-api-key": key} },
       timeoutMs
     );
     if (r.ok) {
+      const modelInfo = await r.json().catch(() => null);
+      const methods = modelInfo?.supportedGenerationMethods || [];
+      if (methods.length && !methods.includes("generateContent")) {
+        throw new Error(`${cfg.geminiModel} does not support generateContent`);
+      }
       geminiOnline = true;
       geminiEndpointPref = "generativelanguage";
       geminiNote = `ON · Developer API (${cfg.geminiModel})`;
@@ -1431,6 +1462,22 @@ async function checkApiHealth(){
   statusEl.className = "api-status";
   txtEl.textContent = t("checking");
 
+  if (IS_HOSTED_PUBLIC_APP) {
+    const wk = await probeWorker(10000);
+    const providers = wk.data?.providers || {};
+    apiOnline = Boolean(wk.ok);
+    statusEl.className = "api-status " + (apiOnline ? "ok" : "err");
+    if (!apiOnline) txtEl.textContent = currentLang === "bn" ? "Hosted API অফলাইন" : "Hosted API offline";
+    else if (providers.ollama?.configured) txtEl.textContent = currentLang === "bn" ? "Hosted Ollama সক্রিয় · fallback প্রস্তুত" : "Hosted Ollama active · fallbacks ready";
+    else if (providers["workers-ai"]?.configured) txtEl.textContent = currentLang === "bn" ? "Workers AI সক্রিয়" : "Workers AI active";
+    else if (providers.gemini?.configured) txtEl.textContent = currentLang === "bn" ? "Gemini সক্রিয়" : "Gemini active";
+    else txtEl.textContent = currentLang === "bn" ? "Hosted backend configured" : "Hosted backend configured";
+    renderModelMenu();
+    renderDashboard();
+    updatePlanBadge();
+    return;
+  }
+
   const [ol, wk, gm] = await Promise.all([
     probeOllama(1800),
     probeWorker(7000),
@@ -1451,7 +1498,6 @@ async function checkApiHealth(){
     statusEl.className = "api-status " + (apiOnline ? "ok" : "err");
     txtEl.textContent = apiOnline ? t("onlineCloud") : t("offline");
   } else {
-    // auto hybrid
     apiOnline = ol.ok || wk.ok || gm.ok;
     statusEl.className = "api-status " + (apiOnline ? "ok" : "err");
     if (ol.ok) txtEl.textContent = t("onlineLaptop");
@@ -1520,7 +1566,16 @@ function updatePlanBadge(){
   const label = $("planLabel"), note = $("planNote"), dot = $("planDot");
   const cfg = getConfig();
   dot.className = "dot";
-  if (cfg.routingMode === "ollama") {
+  if (IS_HOSTED_PUBLIC_APP && cfg.routingMode === "cloud") {
+    label.textContent = "Hosted AI";
+    const p = healthSnapshot?.providers || {};
+    const chain = [];
+    if (p.ollama?.configured) chain.push("Ollama");
+    if (p["workers-ai"]?.configured) chain.push("Workers AI");
+    if (p.gemini?.configured) chain.push("Gemini");
+    note.textContent = chain.length ? chain.join(" → ") : "offline";
+    dot.classList.add(workerOnline ? "cloud" : "off");
+  } else if (cfg.routingMode === "ollama") {
     label.textContent = "Ollama Local";
     note.textContent = ollamaOnline ? (ollamaModels[0] || "online") : "offline";
     if (!ollamaOnline) dot.classList.add("off");
@@ -1555,7 +1610,7 @@ function renderModelMenu(){
   autoBtn.className = "model-opt" + (currentModelAuto ? " selected" : "");
   autoBtn.innerHTML =
     `<div class="mo-top"><span class="mo-name">${escapeHtml(t("autoRouter"))}</span><span class="mo-badge auto">hybrid</span></div>` +
-    `<div class="mo-provider">${escapeHtml(ollamaOnline ? "Laptop ON → Ollama" : "Laptop OFF → Cloudflare → Gemini")}</div>` +
+    `<div class="mo-provider">${escapeHtml(IS_HOSTED_PUBLIC_APP ? "Hosted backend → Ollama → Workers AI → Gemini" : (ollamaOnline ? "Laptop ON → Ollama" : "Public Cloud API → Gemini fallback"))}</div>` +
     `<div class="mo-desc">${escapeHtml(t("autoHint"))}</div>`;
   autoBtn.onclick = () => {
     currentModelAuto = true;
@@ -1766,13 +1821,36 @@ function openSettingsDialog(){
   $("securityNote").textContent = t("securityNote");
 
   $("routingModeSelect").value = cfg.routingMode;
-  $("ollamaUrlInput").value = cfg.ollamaUrl;
-  $("ollamaModelInput").value = cfg.ollamaModel;
+  const hostedOllama = healthSnapshot?.providers?.ollama || {};
+  $("ollamaUrlInput").value = IS_HOSTED_PUBLIC_APP
+    ? (hostedOllama.host ? `https://${hostedOllama.host}` : "Set server URL in wrangler.jsonc")
+    : cfg.ollamaUrl;
+  $("ollamaModelInput").value = IS_HOSTED_PUBLIC_APP
+    ? (hostedOllama.model || "Set server model in wrangler.jsonc")
+    : cfg.ollamaModel;
   $("workerUrlInput").value = cfg.workerUrl;
-  $("geminiKeyInput").value = cfg.geminiApiKey;
+  $("geminiKeyInput").value = IS_HOSTED_PUBLIC_APP ? "" : cfg.geminiApiKey;
   $("geminiKeyInput").type = "password";
+  $("geminiKeyInput").placeholder = IS_HOSTED_PUBLIC_APP ? "Configured on server as GEMINI_API_KEY Secret" : "Paste a personal key for local preview only";
   $("geminiModelSelect").value = cfg.geminiModel;
   $("chkPollinationsFallback").checked = cfg.enablePollinationsFallback;
+  if (IS_HOSTED_PUBLIC_APP) {
+    $("routingModeSelect").disabled = true;
+    $("ollamaUrlInput").readOnly = true;
+    $("ollamaModelInput").readOnly = true;
+    $("workerUrlInput").readOnly = true;
+    $("geminiKeyInput").disabled = true;
+    $("btnToggleGeminiKey").disabled = true;
+    $("geminiModelSelect").disabled = true;
+  } else {
+    $("routingModeSelect").disabled = false;
+    $("ollamaUrlInput").readOnly = false;
+    $("ollamaModelInput").readOnly = false;
+    $("workerUrlInput").readOnly = false;
+    $("geminiKeyInput").disabled = false;
+    $("btnToggleGeminiKey").disabled = false;
+    $("geminiModelSelect").disabled = false;
+  }
   $("settingsTestResults").innerHTML = "";
   $("settingsStatus").textContent = "";
   updateOllamaDatalist();
@@ -1799,13 +1877,20 @@ $("settingsSaveBtn").onclick = async () => {
     $("settingsStatus").style.color = "var(--red)";
     return;
   }
-  localStorage.setItem("nx_routing_mode", $("routingModeSelect").value);
-  localStorage.setItem("nx_ollama_url", oUrl);
-  localStorage.setItem("nx_ollama_model", $("ollamaModelInput").value.trim());
-  localStorage.setItem("nx_worker_url", wUrl);
-  localStorage.setItem("nx_gemini_key", $("geminiKeyInput").value.trim());
-  localStorage.setItem("nx_gemini_model", $("geminiModelSelect").value);
-  localStorage.setItem("nx_poll_fallback", $("chkPollinationsFallback").checked ? "1" : "0");
+  if (IS_HOSTED_PUBLIC_APP) {
+    // Keep the deployed API URL pinned to the site's own origin; server keys are never browser settings.
+    localStorage.setItem("nx_routing_mode", "cloud");
+    localStorage.setItem("nx_worker_url", location.origin);
+    localStorage.setItem("nx_poll_fallback", $("chkPollinationsFallback").checked ? "1" : "0");
+  } else {
+    localStorage.setItem("nx_routing_mode", $("routingModeSelect").value);
+    localStorage.setItem("nx_ollama_url", oUrl);
+    localStorage.setItem("nx_ollama_model", $("ollamaModelInput").value.trim());
+    localStorage.setItem("nx_worker_url", wUrl);
+    localStorage.setItem("nx_gemini_key", $("geminiKeyInput").value.trim());
+    localStorage.setItem("nx_gemini_model", $("geminiModelSelect").value);
+    localStorage.setItem("nx_poll_fallback", $("chkPollinationsFallback").checked ? "1" : "0");
+  }
 
   $("settingsStatus").textContent = "✓ " + (currentLang === "bn" ? "সেটিংস সংরক্ষিত! সংযোগ যাচাই হচ্ছে…" : "Settings saved! Checking connections…");
   $("settingsStatus").style.color = "var(--green)";
@@ -1815,13 +1900,19 @@ $("settingsSaveBtn").onclick = async () => {
 };
 
 $("settingsResetBtn").onclick = async () => {
-  localStorage.setItem("nx_routing_mode", DEFAULT_CONFIG.routingMode);
-  localStorage.setItem("nx_ollama_url", DEFAULT_CONFIG.ollamaUrl);
-  localStorage.setItem("nx_ollama_model", DEFAULT_CONFIG.ollamaModel);
-  localStorage.setItem("nx_worker_url", DEFAULT_CONFIG.workerUrl);
-  localStorage.setItem("nx_gemini_key", DEFAULT_CONFIG.geminiApiKey);
-  localStorage.setItem("nx_gemini_model", DEFAULT_CONFIG.geminiModel);
-  localStorage.setItem("nx_poll_fallback", "1");
+  if (IS_HOSTED_PUBLIC_APP) {
+    localStorage.setItem("nx_routing_mode", "cloud");
+    localStorage.setItem("nx_worker_url", location.origin);
+    localStorage.setItem("nx_poll_fallback", "1");
+  } else {
+    localStorage.setItem("nx_routing_mode", DEFAULT_CONFIG.routingMode);
+    localStorage.setItem("nx_ollama_url", DEFAULT_CONFIG.ollamaUrl);
+    localStorage.setItem("nx_ollama_model", DEFAULT_CONFIG.ollamaModel);
+    localStorage.setItem("nx_worker_url", DEFAULT_CONFIG.workerUrl);
+    localStorage.setItem("nx_gemini_key", DEFAULT_CONFIG.geminiApiKey);
+    localStorage.setItem("nx_gemini_model", DEFAULT_CONFIG.geminiModel);
+    localStorage.setItem("nx_poll_fallback", "1");
+  }
   currentModelAuto = true;
   localStorage.setItem("nx_model_auto", "1");
   openSettingsDialog();
@@ -1830,53 +1921,56 @@ $("settingsResetBtn").onclick = async () => {
 };
 
 $("settingsTestBtn").onclick = async () => {
-  const oUrl = $("ollamaUrlInput").value.trim().replace(/\/+$/, "");
-  const wUrl = $("workerUrlInput").value.trim().replace(/\/+$/, "");
-  const gKey = $("geminiKeyInput").value.trim();
-  const gModel = $("geminiModelSelect").value;
-  if (!validateHttpUrl(oUrl) || !validateHttpUrl(wUrl)) {
-    $("settingsStatus").textContent = t("connectionError") + "URL must start with http:// or https://";
-    $("settingsStatus").style.color = "var(--red)";
-    return;
-  }
-  // Temporarily test the inputs without losing previous settings on cancel
-  const prev = getConfig();
-  localStorage.setItem("nx_ollama_url", oUrl);
-  localStorage.setItem("nx_worker_url", wUrl);
-  localStorage.setItem("nx_gemini_key", gKey);
-  localStorage.setItem("nx_gemini_model", gModel);
-
   const btn = $("settingsTestBtn");
   btn.disabled = true;
   btn.innerHTML = `<span class="typing-dots"><i></i><i></i><i></i></span>`;
   $("settingsTestResults").innerHTML = "";
   $("settingsStatus").textContent = t("checking");
   $("settingsStatus").style.color = "var(--dim)";
-
-  const [ol, wk, gm] = await Promise.all([
-    probeOllama(2500),
-    probeWorker(8000),
-    probeGemini(9000)
-  ]);
-
-  // Restore saved values in localStorage until user clicks Save
-  localStorage.setItem("nx_ollama_url", prev.ollamaUrl);
-  localStorage.setItem("nx_worker_url", prev.workerUrl);
-  localStorage.setItem("nx_gemini_key", prev.geminiApiKey);
-  localStorage.setItem("nx_gemini_model", prev.geminiModel);
-
-  const rows = [
-    {name:"Ollama (Laptop Local)", ok:ol.ok, msg:ol.ok ? `ON · ${ollamaActiveBase} (${ol.models.length} models)` : ol.note},
-    {name:"Cloudflare Worker", ok:wk.ok, msg:wk.ok ? wk.note : `OFF · ${wk.note}`},
-    {name:"Google Gemini API", ok:gm.ok, msg:gm.ok ? gm.note : `OFF · ${gm.note}`}
-  ];
+  let rows = [];
+  try {
+    if (IS_HOSTED_PUBLIC_APP) {
+      const wk = await probeWorker(10000);
+      const p = wk.data?.providers || {};
+      rows = [
+        {name:"Ollama · hosted server", ok:!!p.ollama?.configured, msg:p.ollama?.configured ? `Configured · ${p.ollama.model || "model set"}` : "Not configured · set OLLAMA_BASE_URL / OLLAMA_MODEL and OLLAMA_API_KEY; Gemini also needs a project ID"},
+        {name:"Cloudflare Workers AI", ok:!!p["workers-ai"]?.configured, msg:p["workers-ai"]?.configured ? "AI binding available; runtime model fallback enabled" : "AI binding missing · enable AI binding in wrangler.jsonc"},
+        {name:"Google Gemini · server secret", ok:!!p.gemini?.configured, msg:p.gemini?.configured ? `Configured · ${p.gemini.model || "Gemini model"}` : "Optional · add GEMINI_API_KEY Secret"}
+      ];
+      $("settingsStatus").textContent = wk.ok ? ("✓ " + t("connectionSuccess")) : (t("connectionError") + (wk.note || "Hosted API unavailable"));
+      $("settingsStatus").style.color = wk.ok ? "var(--green)" : "var(--red)";
+    } else {
+      const oUrl = $("ollamaUrlInput").value.trim().replace(/\/+$/, "");
+      const wUrl = $("workerUrlInput").value.trim().replace(/\/+$/, "");
+      const gKey = $("geminiKeyInput").value.trim();
+      const gModel = $("geminiModelSelect").value;
+      if (!validateHttpUrl(oUrl) || !validateHttpUrl(wUrl)) throw new Error("URL must start with http:// or https://");
+      const prev = getConfig();
+      localStorage.setItem("nx_ollama_url", oUrl);
+      localStorage.setItem("nx_worker_url", wUrl);
+      localStorage.setItem("nx_gemini_key", gKey);
+      localStorage.setItem("nx_gemini_model", gModel);
+      const [ol, wk, gm] = await Promise.all([probeOllama(2500), probeWorker(8000), probeGemini(9000)]);
+      localStorage.setItem("nx_ollama_url", prev.ollamaUrl);
+      localStorage.setItem("nx_worker_url", prev.workerUrl);
+      localStorage.setItem("nx_gemini_key", prev.geminiApiKey);
+      localStorage.setItem("nx_gemini_model", prev.geminiModel);
+      rows = [
+        {name:"Ollama (local preview)", ok:ol.ok, msg:ol.ok ? `ON · ${ollamaActiveBase} (${ol.models.length} models)` : ol.note},
+        {name:"Hosted API", ok:wk.ok, msg:wk.ok ? wk.note : `OFF · ${wk.note}`},
+        {name:"Gemini (local key)", ok:gm.ok, msg:gm.ok ? gm.note : `OFF · ${gm.note}`}
+      ];
+      $("settingsStatus").textContent = (ol.ok || wk.ok || gm.ok) ? ("✓ " + t("connectionSuccess")) : (t("connectionError") + "All backends unreachable");
+      $("settingsStatus").style.color = (ol.ok || wk.ok || gm.ok) ? "var(--green)" : "var(--red)";
+    }
+  } catch (error) {
+    rows = [{name:"Connection", ok:false, msg:String(error?.message || error)}];
+    $("settingsStatus").textContent = t("connectionError") + String(error?.message || error);
+    $("settingsStatus").style.color = "var(--red)";
+  }
   $("settingsTestResults").innerHTML = rows.map(r =>
     `<div class="test-row ${r.ok ? "ok" : "err"}"><span class="tr-name">${escapeHtml(r.name)}</span><span class="tr-msg">${escapeHtml(r.msg)}</span></div>`
   ).join("");
-  $("settingsStatus").textContent = (ol.ok || wk.ok || gm.ok)
-    ? ("✓ " + t("connectionSuccess"))
-    : (t("connectionError") + "All backends unreachable");
-  $("settingsStatus").style.color = (ol.ok || wk.ok || gm.ok) ? "var(--green)" : "var(--red)";
   btn.disabled = false;
   btn.innerHTML = `<span>${escapeHtml(t("testBtn"))}</span>`;
 };
@@ -2111,8 +2205,8 @@ function pickGeminiModel(preferCode = false){
   if (!currentModelAuto && currentModel.startsWith("gemini:")) {
     return currentModel.slice("gemini:".length);
   }
-  if (preferCode) return "gemini-3.8-flash";
-  return cfg.geminiModel || "gemini-3.5-flash-lite";
+  if (preferCode) return "gemini-4-hydrogen";
+  return cfg.geminiModel || "gemini-4-hydrogen";
 }
 
 function pickWorkerModelId(preferCode = false){
@@ -2441,12 +2535,12 @@ async function callGeminiChat(apiMessages, { onDelta, onStage, explicitSearch, p
   if (!cfg.geminiApiKey) throw new Error("Google Gemini API key is not configured.");
 
   const firstModel = pickGeminiModel(preferCode);
-  const candidateModels = [...new Set([firstModel, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash"])];
+  const candidateModels = [...new Set([firstModel, "gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"] )];
   const endpoints = geminiEndpointPref === "aiplatform"
     ? ["aiplatform", "generativelanguage"]
     : ["generativelanguage", "aiplatform"];
 
-  // Note: Omit temperature, topP, topK — deprecated on Gemini 3.5+/3.6+/3.8
+  // Keep request settings conservative for current Gemini model generations.
   let lastError = null;
   let trySearchGrounding = Boolean(explicitSearch);
   let wikiInjected = false;
@@ -2553,7 +2647,11 @@ async function chatCompletion(apiMessages, { onDelta, onReset, onStage, explicit
   const hasImages = apiMessages.some(m => m.images && m.images.length);
   let routeOrder;
 
-  if (!currentModelAuto) {
+  // In the public hosted app, never probe the visitor's 127.0.0.1 Ollama instance.
+  // The same-origin Worker chooses the configured server-side provider chain.
+  if (IS_HOSTED_PUBLIC_APP) routeOrder = ["worker"];
+
+  if (!routeOrder && !currentModelAuto) {
     if (currentModel.startsWith("ollama:")) routeOrder = ["ollama", "worker", "gemini"];
     else if (currentModel.startsWith("worker:")) routeOrder = ["worker", "gemini"];
     else if (currentModel.startsWith("gemini:")) routeOrder = ["gemini", "worker"];
@@ -2561,11 +2659,8 @@ async function chatCompletion(apiMessages, { onDelta, onReset, onStage, explicit
   if (!routeOrder) {
     if (cfg.routingMode === "ollama") routeOrder = ["ollama"];
     else if (cfg.routingMode === "gemini") routeOrder = ["gemini"];
-    else if (cfg.routingMode === "cloud") routeOrder = ["worker", "gemini"];
-    else {
-      // Auto Hybrid: Laptop ON -> Ollama, Laptop OFF -> Cloudflare Worker -> Google Gemini API
-      routeOrder = ["ollama", "worker", "gemini"];
-    }
+    else if (cfg.routingMode === "cloud") routeOrder = ["worker"];
+    else routeOrder = ["ollama", "worker", "gemini"];
   }
 
   const errors = [];
@@ -2780,6 +2875,7 @@ async function sendCurrentPrompt(overrideImages = null){
       });
       const result = await generateNexusImage(prompt || "beautiful cinematic digital art");
       chat.msgs.push({role: "assistant", text: "🖼️ " + (prompt || "image"), images: [result.dataUrl], provider: result.provider});
+      if (voiceAssistantActive) voiceAssistantPendingReply = currentLang === "bn" ? "ছবিটি তৈরি হয়েছে।" : "Your image has been generated.";
       addImageToHistory(result.dataUrl, prompt || "image", result.provider);
       saveState();
       tempMsg.remove();
@@ -2837,6 +2933,7 @@ async function sendCurrentPrompt(overrideImages = null){
 
     STAGE_ORDER.forEach(id => pipelineDoneUpTo(id, id === "final" ? result.providerLabel : undefined));
     chat.msgs.push({role: "assistant", text: result.text, provider: result.providerLabel});
+    if (voiceAssistantActive) voiceAssistantPendingReply = result.text || "";
     saveState();
     pipelineRemoveTrack(900);
     tempMsg.remove();
@@ -2877,7 +2974,7 @@ function pushAssistantError(chat, err){
   const aborted = err?.name === "AbortError";
   let detail = String(err?.message || "Unknown error").replace(/[<>]/g, "").slice(0, 600);
   if (err?.name === "TypeError" && /fetch/i.test(detail)) {
-    detail = "Could not reach the AI server. Check your internet connection, Worker URL, or Ollama CORS (OLLAMA_ORIGINS=*).";
+    detail = "Could not reach the hosted NEXUS API. Check /api/health, Worker deployment, and server-side provider settings.";
   }
   if (aborted) detail = "Generation stopped.";
   const msg = aborted ? detail : (t("errHead") + detail);
@@ -2904,6 +3001,17 @@ function finishSending(){
   setBusyUI(false);
   abortController = null;
   scrollChatToBottom();
+  const reply = voiceAssistantPendingReply;
+  voiceAssistantPendingReply = "";
+  if (voiceAssistantActive && reply) {
+    speakVoiceAssistantReply(reply);
+  } else if (voiceAssistantActive) {
+    voiceAssistantAwaitingResponse = false;
+    voiceAssistantPhase = "listening";
+    updateVoiceAssistantButtons();
+    clearTimeout(voiceAssistantRestartTimer);
+    voiceAssistantRestartTimer = setTimeout(voiceAssistantListen, 450);
+  }
 }
 </script>
 <script>
@@ -3040,8 +3148,8 @@ async function generateNexusImage(prompt){
     catch(e) { errs.push("Local: " + e.message); }
   }
   // 2) Cloudflare Worker /api/image (works even when laptop is off)
-  if (cfg.workerUrl) {
-    try { return await callImageEndpoint(cfg.workerUrl, effective, "Cloudflare Workers AI"); }
+  if (apiBase()) {
+    try { return await callImageEndpoint(apiBase(), effective, "NEXUS hosted image API"); }
     catch(e) { errs.push("Cloudflare: " + e.message); }
   }
   // 3) Google Gemini Image fallback
@@ -3292,23 +3400,25 @@ function renderDashboard(){
   provEl.innerHTML = "";
   const providers = [
     {
-      name: currentLang==="bn" ? "Ollama (ল্যাপটপ অন)" : "Ollama (Laptop ON)",
-      ok: ollamaOnline,
-      note: `${ollamaOnline ? ollamaActiveBase : cfg.ollamaUrl} · ${ollamaNote}`
+      name: currentLang==="bn" ? "Ollama (Hosted Server)" : "Ollama (Hosted Server)",
+      ok: Boolean(healthSnapshot?.providers?.ollama?.configured),
+      note: healthSnapshot?.providers?.ollama?.configured
+        ? `ON · ${healthSnapshot.providers.ollama.model || "server model configured"}`
+        : "Set OLLAMA_BASE_URL / OLLAMA_MODEL in wrangler.jsonc; add OLLAMA_API_KEY Secret when needed"
     },
     {
-      name: currentLang==="bn" ? "Cloudflare Worker (ল্যাপটপ অফ)" : "Cloudflare Worker (Laptop OFF)",
-      ok: workerOnline,
-      note: `${cfg.workerUrl.replace(/^https?:\/\//,"")} · ${workerNote}`
+      name: "Cloudflare Workers AI",
+      ok: Boolean(healthSnapshot?.providers?.["workers-ai"]?.configured),
+      note: healthSnapshot?.providers?.["workers-ai"]?.configured
+        ? "ON · Model fallback enabled"
+        : "OFF · Enable the AI binding in wrangler.jsonc"
     },
     {
       name: "Google Gemini API",
-      ok: (Boolean(cfg.geminiApiKey) && geminiOnline !== false) || Boolean(healthSnapshot?.providers?.gemini?.configured),
-      note: cfg.geminiApiKey
-        ? geminiNote
-        : (healthSnapshot?.providers?.gemini?.configured
-            ? "ON · Secure via Cloudflare Worker Secret"
-            : "Public-safe (set GOOGLE_API_KEY in Worker Secret)")
+      ok: Boolean(healthSnapshot?.providers?.gemini?.configured),
+      note: healthSnapshot?.providers?.gemini?.configured
+        ? `ON · Secure server secret · ${healthSnapshot.providers.gemini.model || "Gemini"}`
+        : "Optional · add GEMINI_API_KEY as a Cloudflare Worker Secret"
     },
     {
       name: currentLang==="bn" ? "ওয়েব সার্চ" : "Web Search",
@@ -3490,6 +3600,181 @@ function startVoiceInput(btnEl){
 $("btnVoice").onclick = () => startVoiceInput($("btnVoice"));
 $("btnDockVoice").onclick = () => startVoiceInput($("btnDockVoice"));
 
+/* =========================================================
+   TWO-WAY AI VOICE ASSISTANT
+   - SpeechRecognition converts the user's speech to text.
+   - The existing NEXUS hybrid chat engine generates the AI reply.
+   - SpeechSynthesis reads the reply aloud, then listening resumes.
+   Browser support and microphone permission are required.
+========================================================= */
+function updateVoiceAssistantButtons(){
+  const buttons = [$("btnVoiceChat"), $("btnDockVoiceChat")].filter(Boolean);
+  const labels = currentLang === "bn"
+    ? {idle:"ভয়েস চ্যাট", listening:"শুনছি…", thinking:"ভাবছি…", speaking:"বলছি…", stop:"বন্ধ করুন"}
+    : {idle:"Voice chat", listening:"Listening…", thinking:"Thinking…", speaking:"Speaking…", stop:"Stop voice"};
+  const label = !voiceAssistantActive ? labels.idle : (labels[voiceAssistantPhase] || labels.stop);
+  buttons.forEach(btn => {
+    btn.classList.toggle("active", voiceAssistantActive);
+    btn.setAttribute("aria-pressed", voiceAssistantActive ? "true" : "false");
+    btn.title = voiceAssistantActive ? labels.stop : labels.idle;
+    const span = btn.querySelector("span");
+    if (span) span.textContent = label;
+  });
+}
+
+function stopVoiceAssistant(showMessage = true){
+  voiceAssistantActive = false;
+  voiceAssistantAwaitingResponse = false;
+  voiceAssistantSpeaking = false;
+  voiceAssistantPendingReply = "";
+  voiceAssistantPhase = "idle";
+  clearTimeout(voiceAssistantRestartTimer);
+  const activeRecognition = voiceAssistantRecognition;
+  voiceAssistantRecognition = null;
+  if (activeRecognition) {
+    activeRecognition.onend = null;
+    try { activeRecognition.stop(); } catch(_){}
+  }
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  updateVoiceAssistantButtons();
+  if (showMessage) showToast(currentLang === "bn" ? "ভয়েস অ্যাসিস্ট্যান্ট বন্ধ হয়েছে" : "Voice assistant stopped");
+}
+
+function voiceAssistantListen(){
+  if (!voiceAssistantActive || isBusy || voiceAssistantAwaitingResponse || voiceAssistantSpeaking) return;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    stopVoiceAssistant(false);
+    showToast(currentLang === "bn" ? "এই ব্রাউজারে voice recognition সাপোর্ট নেই। Chrome বা Edge ব্যবহার করুন।" : "Speech recognition is not supported here. Try Chrome or Edge.");
+    return;
+  }
+  if (voiceAssistantRecognition) return;
+
+  const recognition = new SpeechRec();
+  recognition.lang = currentLang === "bn" ? "bn-BD" : "en-US";
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  voiceAssistantRecognition = recognition;
+  voiceAssistantPhase = "listening";
+  updateVoiceAssistantButtons();
+
+  recognition.onresult = event => {
+    const spoken = Array.from(event.results || []).map(item => item?.[0]?.transcript || "").join(" ").trim();
+    if (!spoken || !voiceAssistantActive || voiceAssistantAwaitingResponse) return;
+    voiceAssistantAwaitingResponse = true;
+    voiceAssistantPhase = "thinking";
+    updateVoiceAssistantButtons();
+    const textarea = getActiveTextarea();
+    textarea.value = spoken;
+    autoGrowTextarea(textarea);
+    sendCurrentPrompt();
+  };
+
+  recognition.onerror = event => {
+    const error = event?.error || "unknown";
+    if (error === "no-speech" || error === "aborted") return;
+    if (error === "not-allowed" || error === "service-not-allowed" || error === "audio-capture" || error === "network") {
+      stopVoiceAssistant(false);
+      showToast(currentLang === "bn" ? "মাইক্রোফোন অনুমতি দিন, ইন্টারনেট সংযোগ পরীক্ষা করুন এবং HTTPS বা localhost থেকে চালান" : "Allow microphone access, check your internet connection, and use HTTPS or localhost");
+    } else {
+      showToast(currentLang === "bn" ? "কথা বোঝা যায়নি, আবার বলুন" : "Could not understand. Please try again.");
+    }
+  };
+
+  recognition.onend = () => {
+    if (voiceAssistantRecognition === recognition) voiceAssistantRecognition = null;
+    if (voiceAssistantActive && !voiceAssistantAwaitingResponse && !voiceAssistantSpeaking && !isBusy) {
+      clearTimeout(voiceAssistantRestartTimer);
+      voiceAssistantRestartTimer = setTimeout(voiceAssistantListen, 450);
+    }
+  };
+
+  try {
+    recognition.start();
+  } catch(error) {
+    if (voiceAssistantRecognition === recognition) voiceAssistantRecognition = null;
+    stopVoiceAssistant(false);
+    showToast(currentLang === "bn" ? "মাইক্রোফোন চালু করা যায়নি। আবার চেষ্টা করুন।" : "Could not start the microphone. Please try again.");
+  }
+}
+
+function speakVoiceAssistantReply(rawText){
+  if (!voiceAssistantActive) return;
+  if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
+    stopVoiceAssistant(false);
+    showToast(currentLang === "bn" ? "এই ব্রাউজারে voice playback সাপোর্ট নেই" : "Speech playback is not supported in this browser");
+    return;
+  }
+  const withoutCode = String(rawText || "").replace(/```[\s\S]*?```/g, currentLang === "bn" ? "কোড অংশটি স্ক্রিনে দেখুন।" : "Please see the code block on screen.");
+  const holder = document.createElement("div");
+  holder.innerHTML = parseMarkdown(withoutCode);
+  const spokenText = (holder.innerText || holder.textContent || "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, " ").trim().slice(0, 3500);
+  if (!spokenText) {
+    voiceAssistantAwaitingResponse = false;
+    voiceAssistantPhase = "listening";
+    updateVoiceAssistantButtons();
+    voiceAssistantRestartTimer = setTimeout(voiceAssistantListen, 350);
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(spokenText);
+  utterance.lang = currentLang === "bn" ? "bn-BD" : "en-US";
+  utterance.rate = 1;
+  utterance.pitch = 1;
+  utterance.volume = 1;
+  const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+  const preferredVoice = voices.find(v => currentLang === "bn" ? /^bn([_-]|$)/i.test(v.lang || "") : /^en([_-]|$)/i.test(v.lang || ""));
+  if (preferredVoice) utterance.voice = preferredVoice;
+
+  voiceAssistantSpeaking = true;
+  voiceAssistantAwaitingResponse = false;
+  voiceAssistantPhase = "speaking";
+  updateVoiceAssistantButtons();
+  utterance.onend = () => {
+    voiceAssistantSpeaking = false;
+    if (voiceAssistantActive) {
+      voiceAssistantPhase = "listening";
+      updateVoiceAssistantButtons();
+      voiceAssistantRestartTimer = setTimeout(voiceAssistantListen, 500);
+    }
+  };
+  utterance.onerror = () => {
+    voiceAssistantSpeaking = false;
+    if (voiceAssistantActive) {
+      voiceAssistantPhase = "listening";
+      updateVoiceAssistantButtons();
+      voiceAssistantRestartTimer = setTimeout(voiceAssistantListen, 500);
+    }
+  };
+  window.speechSynthesis.speak(utterance);
+}
+
+function toggleVoiceAssistant(){
+  if (voiceAssistantActive) {
+    stopVoiceAssistant();
+    return;
+  }
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec || !window.speechSynthesis) {
+    showToast(currentLang === "bn" ? "Voice chat-এর জন্য Chrome বা Edge-এর আপডেটেড ভার্সন ব্যবহার করুন" : "Use an up-to-date version of Chrome or Edge for voice chat");
+    return;
+  }
+  voiceAssistantActive = true;
+  voiceAssistantAwaitingResponse = false;
+  voiceAssistantPendingReply = "";
+  voiceAssistantPhase = "listening";
+  updateVoiceAssistantButtons();
+  showToast(currentLang === "bn" ? "🎙️ বলুন, NEXUS AI শুনছে" : "🎙️ Speak now. NEXUS AI is listening.");
+  voiceAssistantListen();
+}
+
+$("btnVoiceChat").onclick = toggleVoiceAssistant;
+$("btnDockVoiceChat").onclick = toggleVoiceAssistant;
+
 /* Sidebar drawer */
 function openSidebar(){ $("sidebar").classList.add("open"); $("backdrop").style.display = "block"; }
 function closeSidebar(){ $("sidebar").classList.remove("open"); $("backdrop").style.display = "none"; }
@@ -3539,6 +3824,7 @@ function setLanguage(langCode){
   renderDashboard();
   updatePlanBadge();
   updateModelPill();
+  updateVoiceAssistantButtons();
   saveState();
 }
 $("langBn").onclick = () => setLanguage("bn");
@@ -3564,6 +3850,7 @@ $("pvBtnDownload").onclick = () => {
 document.documentElement.setAttribute("data-theme", currentTheme);
 applyTheme();
 setLanguage(currentLang);
+updateVoiceAssistantButtons();
 renderModelMenu();
 renderSidebarChats();
 renderImgHistory();
